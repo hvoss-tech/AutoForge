@@ -25,8 +25,8 @@ fi
 echo "[install] Installing Python dependencies with uv..."
 uv sync
 
-# `uv sync` installs PyPI's default PyTorch build: CUDA on Linux/Windows, MPS
-# (Apple Metal) on macOS. Two kinds of machine need a different build:
+# `uv sync` installs PyPI's default PyTorch build: CUDA on Linux, MPS (Apple
+# Metal) on macOS. (On Windows it's CPU-only; install.bat handles that.) Two kinds of machine need a different build:
 #
 # * Pre-Turing NVIDIA GPUs (compute capability < 7.5) have no kernels in the
 #   default CUDA build. torch.cuda.is_available() still returns True on these
