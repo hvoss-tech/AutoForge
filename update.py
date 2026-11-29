@@ -133,8 +133,9 @@ def main() -> int:
 
 
 def reinstall_custom_torch() -> None:
-    """Put back the PyTorch build install.sh chose (ROCm, or CUDA 12.6 for
-    pre-Turing GPUs), which the `uv sync` above just replaced with the default."""
+    """Put back the PyTorch build install.sh / install.bat chose (ROCm, CUDA
+    12.6 for pre-Turing GPUs, CUDA on Windows), which the `uv sync` above just
+    replaced with the lockfile's build."""
     venv = ROOT / ".venv"
     marker = venv / ".autoforge-torch-index"
     legacy = venv / ".autoforge-torch-cu126"

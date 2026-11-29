@@ -61,4 +61,11 @@ set "WAIT_PS1=%TEMP%\autoforge_webui_wait_%RANDOM%.ps1"
 start "" cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File "%WAIT_PS1%" & del "%WAIT_PS1%" & start "" http://localhost:%WEBUI_PORT%"
 :after_browser_wait
 
+rem install.bat installs a CUDA build of PyTorch on NVIDIA GPUs (PyPI's
+rem Windows wheel is CPU-only); `uv run` would sync it back to the lockfile's
+rem CPU build, so skip syncing in that case. (.autoforge-torch-cu126 is the
+rem older installers' marker.)
+if exist ".venv\.autoforge-torch-index" set "UV_NO_SYNC=1"
+if exist ".venv\.autoforge-torch-cu126" set "UV_NO_SYNC=1"
+
 uv run uvicorn autoforge.webui.server:app --host %WEBUI_HOST% --port %WEBUI_PORT%

@@ -76,11 +76,11 @@ The easiest way to use AutoForge is the web UI, a local app with drag-and-drop i
 
 AutoForge runs on NVIDIA GPUs (CUDA), AMD GPUs (ROCm, Linux), Apple Silicon (MPS / Apple Metal) and, more slowly, on the CPU. The device is picked automatically in that order; override it with `--device` or the `AUTOFORGE_DEVICE` environment variable (e.g. `AUTOFORGE_DEVICE=cpu`).
 
-`install.sh` installs the matching PyTorch build for you:
-- **NVIDIA**: the default CUDA build; older (pre-Turing, e.g. GTX 10xx) cards automatically get the CUDA 12.6 build, the last one with kernels for them.
+`install.sh` / `install.bat` install the matching PyTorch build for you:
+- **NVIDIA**: a CUDA build; older (pre-Turing, e.g. GTX 10xx) cards automatically get the CUDA 12.6 build, the last one with kernels for them. Drivers older than 580 can't run the default CUDA 13 build, so they get the CUDA 12.6 build too. On Windows, where PyPI's PyTorch is CPU-only, `install.bat` installs the CUDA 13.0 build (or CUDA 12.6, as above). If you installed AutoForge on Windows before this was added and it reports `Using device: cpu`, run `install.bat` again.
 - **AMD (Linux)**: detected through `/dev/kfd` and given the ROCm build. Consumer Radeon cards that ROCm doesn't officially list may need e.g. `HSA_OVERRIDE_GFX_VERSION=10.3.0` (RX 6000) or `11.0.0` (RX 7000) set when running.
 - **Apple Silicon**: the default macOS build already includes MPS.
-- Anything else: run `AUTOFORGE_TORCH_INDEX=<PyTorch wheel index> ./install.sh`, e.g. `https://download.pytorch.org/whl/cpu`. `./update.sh` keeps whichever build was installed.
+- Anything else: run `AUTOFORGE_TORCH_INDEX=<PyTorch wheel index> ./install.sh` (Windows: `set AUTOFORGE_TORCH_INDEX=<index>` then `install.bat`), e.g. `https://download.pytorch.org/whl/cpu`. The update scripts keep whichever build was installed.
 
 If the fused GPU kernels (Triton) cause trouble on your GPU, `AUTOFORGE_TRITON=off` switches to the plain PyTorch code path. For other GPU problems, see the [PyTorch homepage](https://pytorch.org/).
 
@@ -312,12 +312,7 @@ pip install -e .
 
 To refresh the bundled filamentcolors.xyz catalog (`src/autoforge/data/filamentcolors_catalog.json`) before a release, run `./generate_filamentcolors_library.sh`. It downloads the whole catalog once, pausing 2 seconds between pages (`--delay` sets the pause; requests are never less than 1 second apart), and keeps only the filaments that have a TD.
 
-If the installed pytorch version has no cuda support execute the following:
-
-```bash
-conda activate forge
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-```
+If the installed PyTorch has no CUDA support, re-run `install.sh` / `install.bat`, or pick the build yourself with `AUTOFORGE_TORCH_INDEX` (see [GPU support](#gpu-support)). Installing a different torch by hand doesn't stick: `uv run` puts the lockfile's version back.
 
 
 ## Known Bugs
