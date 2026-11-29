@@ -801,3 +801,62 @@ def test_ensure_vertical_shell_levels_map_to_bambus_old_switch():
     cfg = {"enable_arc_fitting": "enabled"}
     E.make_bambu_compatible(cfg)
     assert cfg["enable_arc_fitting"] == "1"
+
+
+class _AsBambu:
+    """The Acme fixture profiles, served for the "BBL" vendor."""
+
+    def __init__(self, profiles):
+        self.profiles = profiles
+
+    def resolve(self, vendor, kind, name):
+        return self.profiles.resolve("Acme" if vendor == "BBL" else vendor, kind, name)
+
+
+def _sections(cfg):
+    return [set(s.split(";")) for s in cfg["different_settings_to_system"]]
+
+
+def test_bambu_filament_sections_leave_out_unchanged_preset_options(acme):
+    """Bambu Studio merges each listed per-variant filament option with its
+    system preset entry by entry and refuses the whole project when that
+    preset has the wrong length (issue #75: its X2D filaments hold one
+    filament_flush_temp_fast for six variants). Options a filament's preset
+    already has unchanged must not be listed for that filament."""
+    printer = dict(OP.find_printer("Acme One 0.4 nozzle"), vendor="BBL")
+    cfg = E.project_settings(printer, _slots("PLA", "PETG", "PLA"), 0.04, 0.24, True, _AsBambu(acme))
+    process, *filaments, machine = _sections(cfg)
+    assert len(filaments) == 3
+    for listed in filaments:
+        # straight from each filament's own preset, unchanged
+        assert "nozzle_temperature" not in listed
+        # not filament options: still listed, as in the print/printer sections
+        assert {"layer_height", "initial_layer_print_height", "manual_filament_change"} <= listed
+    # PLA's preset has a value; PETG's hasn't and borrows PLA's, which
+    # Bambu Studio's PETG preset doesn't know about, so it stays listed.
+    assert "filament_max_volumetric_speed" not in filaments[0]
+    assert "filament_max_volumetric_speed" in filaments[1]
+    # the print and printer sections still list every option
+    assert "nozzle_temperature" in process and "nozzle_temperature" in machine
+    assert process == machine
+
+
+def test_bambu_filament_sections_keep_options_autoforge_changed(acme, monkeypatch):
+    printer = dict(OP.find_printer("Acme One 0.4 nozzle"), vendor="BBL")
+
+    def hotter(config, ranges):
+        config["nozzle_temperature"] = ["300"] + config["nozzle_temperature"][1:]
+        return ["nozzle_temperature"]
+
+    monkeypatch.setattr(E, "clamp_to_orca_ranges", hotter)
+    cfg = E.project_settings(printer, _slots("PLA", "PETG"), 0.04, 0.24, True, _AsBambu(acme))
+    _, first, second, _ = _sections(cfg)
+    assert "nozzle_temperature" in first  # its first entry was changed
+    assert "nozzle_temperature" not in second
+
+
+def test_other_printers_list_every_option_for_filaments(acme):
+    cfg = E.project_settings(OP.find_printer("Acme One 0.4 nozzle"), _slots("PLA", "PETG"), 0.04, 0.24, True, acme)
+    sections = _sections(cfg)
+    assert all(s == sections[0] for s in sections)
+    assert "nozzle_temperature" in sections[1]

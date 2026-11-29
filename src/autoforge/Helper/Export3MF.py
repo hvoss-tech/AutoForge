@@ -455,14 +455,19 @@ def project_settings(
     filament_keys: list[str] = []
     for f in filaments:
         filament_keys.extend(k for k in f if k not in _DROP_KEYS and k not in filament_keys)
+    # Where each filament's values sit in the joined vectors, for the ones
+    # taken from that filament's own preset.
+    filament_spans: list[dict[str, tuple[int, int]]] = [{} for _ in filaments]
     for key in filament_keys:
         values = []
-        for f in filaments:
+        for i, f in enumerate(filaments):
             value = f.get(key)
             if value is None:  # take it from a filament that has it
                 value = next(g[key] for g in filaments if key in g)
                 if key in _FILAMENT_VARIANT_KEYS:
                     value = _resize(value, len(_vector(f.get("filament_extruder_variant", [None]))))
+            else:
+                filament_spans[i][key] = (len(values), len(values) + len(_vector(value)))
             values.extend(_vector(value))
         config[key] = values
     # Which filament each per-variant entry belongs to (Orca's full_config).
@@ -533,7 +538,20 @@ def project_settings(
     config["flush_volumes_vector"] = ["140"] * (2 * len(slots))
 
     n = len(slots)
-    _ALL_OPTIONS = ";".join(sorted(k for k in config if k not in _BOOKKEEPING))
+    all_options = sorted(k for k in config if k not in _BOOKKEEPING)
+    filament_options = [";".join(all_options)] * n
+    if printer["vendor"] == "BBL":
+        # Bambu Studio merges each listed per-variant filament option with its
+        # system preset entry by entry, and gives up on the whole project
+        # ("set_with_restore(): ... invalid restore_index size") when that
+        # preset has the wrong number of entries; its X2D filaments hold one
+        # filament_flush_temp_fast for six extruder variants. Options the
+        # filament's preset already has unchanged are left off its list, so
+        # Bambu Studio takes them from its preset as they are.
+        filament_options = [
+            ";".join(k for k in all_options if not _unchanged(config, k, filament_spans[i], filaments[i]))
+            for i in range(n)
+        ]
     config.update({
         "name": "project_settings",
         "from": "project",
@@ -551,9 +569,21 @@ def project_settings(
         # the GUI for all of them when the lists are empty (the project
         # opened with the printer's stock 0.2 mm profile), the CLI for the
         # unlisted ones. Listing all keeps every value of this project.
-        "different_settings_to_system": [_ALL_OPTIONS] * (n + 2),
+        "different_settings_to_system": [";".join(all_options), *filament_options, ";".join(all_options)],
     })
     return config
+
+
+def _unchanged(config: dict[str, Any], key: str, spans: dict[str, tuple[int, int]], preset: dict[str, Any]) -> bool:
+    """Does ``config`` still hold the filament ``preset``'s own value of
+    ``key`` at that filament's place (``spans``)?"""
+    if key not in spans:
+        return False
+    start, end = spans[key]
+    values = config.get(key)
+    return isinstance(values, list) and len(values) >= end and [str(v) for v in values[start:end]] == [
+        str(v) for v in _vector(preset[key])
+    ]
 
 
 # ------------------------------------------------------------- flush volumes
