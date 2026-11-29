@@ -33,6 +33,8 @@ uv sync
 #   cards, so the failure only surfaces at the first kernel launch as "no
 #   kernel image is available for execution on the device". The CUDA 12.6
 #   build is the last one shipping Maxwell/Pascal/Volta kernels.
+# * NVIDIA drivers older than 580 can't run the default CUDA 13 build; they get
+#   the CUDA 12.6 build too.
 # * AMD GPUs need the ROCm build; with the CUDA one AutoForge silently runs on
 #   the CPU.
 #
@@ -59,6 +61,17 @@ if [ -z "$TORCH_INDEX" ] && command -v nvidia-smi &>/dev/null; then
         if [ "$CC" -lt 75 ]; then
             echo "[install] Detected GPU with compute capability $((CC / 10)).$((CC % 10)) (pre-Turing)."
             TORCH_INDEX="https://download.pytorch.org/whl/cu126"
+        else
+            # The default build is CUDA 13, which needs driver 580+. With an
+            # older driver torch.cuda.is_available() is False and AutoForge
+            # silently runs on the CPU, so use the CUDA 12.6 build instead.
+            DRIVER="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | tr -d ' \r' \
+                | awk -F. '/^[0-9]+(\.[0-9]+)*$/ { if (m == "" || $1 < m) m = $1 } END { if (m != "") print m }')"
+            if [ -n "$DRIVER" ] && [ "$DRIVER" -lt 580 ]; then
+                echo "[install] NVIDIA driver $DRIVER is too old for the CUDA 13 build of PyTorch, using CUDA 12.6."
+                echo "  Update the driver and re-run ./install.sh to get the newer build."
+                TORCH_INDEX="https://download.pytorch.org/whl/cu126"
+            fi
         fi
     fi
 fi
